@@ -47,7 +47,7 @@
    "name": "HYPE"
   },
   "rpc": "https://rpc.elysium.kinetiq.xyz",
-  "explorer": null,
+  "explorer": "https://elysium.kinetiq.xyz",
   "l2": true,
   "compat": "expected"
  },

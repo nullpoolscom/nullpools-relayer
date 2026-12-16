@@ -1,0 +1,83 @@
+// A relayer is a process that runs all the time: it polls the order feed for every chain you serve,
+// simulates each signed order, and submits it with its own wallet when the fee beats the gas cost.
+//
+//   RELAYER_PRIVATE_KEY=0x…   wallet that pays gas and receives fees (keep only gas money in it)
+//   CHAINS=base,ethereum      ids or chain ids (see src/chains.ts)
+//   VAULT_ADDRESS=0x…         the vault (same CREATE2 address on every chain)
+//   API_URL=https://…         order feed
+//   [LEDGER_ADDRESS=0x…]     Starknet ledger to read orders from (read only, no wallet needed)
+//   [STARKNET_RPC_URL=…]    public Starknet RPC (default https://starknet-rpc.publicnode.com)
+//   [RPC_URL_<chainId>=…]  [TOKEN_MIN_FEE='{"0xtoken":"50000"}']  [POLL_SECONDS=5]
+//
+// Public RPC endpoints are used for every EVM chain. The key is read from the environment only.
+import { createPublicClient, createWalletClient, formatEther, http, isAddress, type Address } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { resolveChains, type RelayerChain } from "./chains";
+import { defaultPolicy, runOnce } from "./relayer";
+import { LedgerReader } from "./starknetFeed";
+
+const env = (k: string): string => {
+  const v = process.env[k];
+  if (!v) throw new Error(`${k} is required`);
+  return v;
+};
+
+const key = env("RELAYER_PRIVATE_KEY");
+if (!/^0x[0-9a-fA-F]{64}$/.test(key)) throw new Error("RELAYER_PRIVATE_KEY must be 0x + 64 hex");
+const vault = env("VAULT_ADDRESS");
+if (!isAddress(vault)) throw new Error("VAULT_ADDRESS is not an address");
+const apiUrl = env("API_URL");
+const ledgerAddress = process.env.LEDGER_ADDRESS;
+if (ledgerAddress && !/^0x[0-9a-fA-F]{1,64}$/.test(ledgerAddress)) throw new Error("LEDGER_ADDRESS is not a Starknet address");
+const ledger = ledgerAddress
+  ? new LedgerReader(fetch, {
+      rpcUrl: process.env.STARKNET_RPC_URL ?? "https://starknet-rpc.publicnode.com",
+      ledger: ledgerAddress,
+      lookbackBlocks: Number(process.env.LEDGER_LOOKBACK_BLOCKS ?? 30_000),
+    })
+  : undefined;
+const poll = Math.max(2, Number(process.env.POLL_SECONDS ?? 5));
+const chains = resolveChains(env("CHAINS"), process.env);
+const tokenMinFee = Object.fromEntries(
+  Object.entries(JSON.parse(process.env.TOKEN_MIN_FEE ?? "{}") as Record<string, string>).map(([t, v]) => [t.toLowerCase(), BigInt(v)]),
+);
+const account = privateKeyToAccount(key as `0x${string}`);
+const log = (chain: string, m: string) => console.log(new Date().toISOString(), `[${chain}]`, m);
+
+async function serve(chain: RelayerChain): Promise<void> {
+  const pub = createPublicClient({ transport: http(chain.rpcUrl) });
+  const wallet = createWalletClient({ account, transport: http(chain.rpcUrl) });
+  const actual = await pub.getChainId();
+  if (actual !== chain.chainId) throw new Error(`${chain.name}: RPC is chain ${actual}, expected ${chain.chainId}`);
+  const balance = await pub.getBalance({ address: account.address });
+  log(chain.name, `serving, gas balance ${formatEther(balance)}`);
+  const deps = {
+    pub, wallet, account, vault: vault as Address, chainId: chain.chainId,
+    policy: { ...defaultPolicy, tokenMinFee }, now: Date.now, log: (m: string) => log(chain.name, m),
+  };
+  for (;;) {
+    try {
+      for (const r of await runOnce(deps, fetch, apiUrl, ledger)) {
+        if (r.status === "skipped" && !/other chain|other vault/.test(r.reason)) log(chain.name, `skip ${r.id}: ${r.reason}`);
+      }
+    } catch (e) {
+      log(chain.name, `poll failed: ${(e as Error).message.split("\n")[0]}`);
+    }
+    await new Promise((r) => setTimeout(r, poll * 1000));
+  }
+}
+
+console.log(`relayer ${account.address} serving ${chains.map((c) => c.name).join(", ")}; vault ${vault}; orders from ${ledger ? "the Starknet ledger and " : ""}the HTTP feed`);
+// One independent loop per chain: a stalled RPC on one chain never blocks the others.
+await Promise.all(
+  chains.map(async (c) => {
+    for (;;) {
+      try {
+        await serve(c);
+      } catch (e) {
+        log(c.name, `stopped: ${(e as Error).message.split("\n")[0]}; retrying in 30s`);
+        await new Promise((r) => setTimeout(r, 30_000));
+      }
+    }
+  }),
+);

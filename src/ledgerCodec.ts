@@ -56,8 +56,10 @@ export function parseByteArray(felts: readonly string[], at: number): { bytes: U
 }
 
 /** The same object the HTTP feed accepts (see toFeedBody). */
+export type OrderKind = 'withdraw' | 'swap' | 'poolSwap' | 'createMarket' | 'addLiquidity' | 'removeLiquidity' | 'claimFees';
+
 export interface OrderBody {
-  kind: 'withdraw' | 'swap';
+  kind: OrderKind;
   chainId: number;
   vault: Address;
   publicKey: Hex;
@@ -66,7 +68,9 @@ export interface OrderBody {
   route?: { target: Address; data: Hex };
 }
 
-const KIND_CODE = { withdraw: 0n, swap: 1n } as const;
+/** Must match the KIND_* constants in starknet-ledger/src/ledger.cairo. */
+const KIND_CODE: Record<OrderKind, bigint> = { withdraw: 0n, swap: 1n, poolSwap: 2n, createMarket: 3n, addLiquidity: 4n, removeLiquidity: 5n, claimFees: 6n };
+const KIND_BY_CODE: OrderKind[] = ['withdraw', 'swap', 'poolSwap', 'createMarket', 'addLiquidity', 'removeLiquidity', 'claimFees'];
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
 /** Calldata for `submit_order`. Throws when the order would not fit in one Starknet event. */
@@ -115,7 +119,7 @@ function expectKeys(e: RawEvent, selector: string): void {
 export interface LedgerOrder {
   /** Unique per order: the hash of its signature. */
   id: Hex;
-  kind: 'withdraw' | 'swap';
+  kind: OrderKind;
   chainId: number;
   vault: Address;
   account: Hex;
@@ -132,7 +136,8 @@ export function parseOrderSubmitted(e: RawEvent): LedgerOrder {
   const d = e.data;
   if (accLow === undefined || accHigh === undefined || chain === undefined || d.length < 5) throw new Error('malformed OrderSubmitted event');
   const kindCode = Number(BigInt(d[1]!));
-  if (kindCode !== 0 && kindCode !== 1) throw new Error('unknown order kind');
+  const kind = KIND_BY_CODE[kindCode];
+  if (kind === undefined) throw new Error('unknown order kind');
   let at = 5; // vault, kind, nonce(2), deadline
   const orderBytes = parseByteArray(d, at); at = orderBytes.next;
   const routeBytes = parseByteArray(d, at); at = routeBytes.next;
@@ -143,7 +148,7 @@ export function parseOrderSubmitted(e: RawEvent): LedgerOrder {
   const signature = bytesToHex(sig.bytes);
   return {
     id: keccak256(signature),
-    kind: kindCode === 0 ? 'withdraw' : 'swap',
+    kind,
     chainId: Number(BigInt(chain)),
     vault: addressOf(d[0]!),
     account: idHex(u256Of(accLow, accHigh)),

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 /** Chains the relayer can serve. All RPCs are public endpoints; override per chain with RPC_URL_<chainId>. */
 export interface RelayerChain {
   id: string;
@@ -6,15 +8,12 @@ export interface RelayerChain {
   rpcUrl: string;
 }
 
-export const relayerChains: readonly RelayerChain[] = [
-  { id: "robinhood", name: "Robinhood Chain", chainId: 4663, rpcUrl: "https://rpc.mainnet.chain.robinhood.com" },
-  { id: "ethereum", name: "Ethereum", chainId: 1, rpcUrl: "https://ethereum-rpc.publicnode.com" },
-  { id: "hyperevm", name: "HyperEVM", chainId: 999, rpcUrl: "https://rpc.hyperliquid.xyz/evm" },
-  { id: "elysium", name: "Elysium", chainId: 99901, rpcUrl: "https://rpc.elysium.kinetiq.xyz" },
-  { id: "bnb", name: "BNB Chain", chainId: 56, rpcUrl: "https://bsc-rpc.publicnode.com" },
-  { id: "base", name: "Base", chainId: 8453, rpcUrl: "https://base-rpc.publicnode.com" },
-  { id: "polygon", name: "Polygon", chainId: 137, rpcUrl: "https://polygon-bor-rpc.publicnode.com" },
-];
+interface RegistryEntry { id: string; name: string; chainId: number; rpc: string }
+
+// The same chain list the web app uses (chains.json, public RPC endpoints only). Override one with RPC_URL_<chainId>.
+const registry = JSON.parse(readFileSync(new URL("./chains.json", import.meta.url), "utf8")) as RegistryEntry[];
+
+export const relayerChains: readonly RelayerChain[] = registry.map((c) => ({ id: c.id, name: c.name, chainId: c.chainId, rpcUrl: c.rpc }));
 
 /** Resolves "CHAINS=base,1,polygon" (ids, names or chain ids) to chain entries; throws on unknown values. */
 export function resolveChains(spec: string, env: Record<string, string | undefined> = {}): RelayerChain[] {

@@ -11,3 +11,11 @@ test("rejects unknown and empty", () => {
   assert.throws(() => resolveChains("nope"), /Unknown chain/);
   assert.throws(() => resolveChains(" , "), /empty/);
 });
+
+test("the chain list has no duplicate ids or chain ids and only public https endpoints", async () => {
+  const { relayerChains } = await import("../src/chains");
+  assert.ok(relayerChains.length >= 40);
+  assert.equal(new Set(relayerChains.map((c) => c.id)).size, relayerChains.length);
+  assert.equal(new Set(relayerChains.map((c) => c.chainId)).size, relayerChains.length);
+  for (const c of relayerChains) assert.match(c.rpcUrl, /^https:\/\/[^?]*$/, c.id);
+});

@@ -72,6 +72,84 @@ export function cancelDigest(chainId: bigint, vault: Address, account: Hex, nonc
   );
 }
 
+const typehash = (sig: string): Hex => keccak256(toBytes(sig));
+const CREATE_MARKET_TYPEHASH = typehash(
+  'CreateMarket(uint256 chainId,address vault,bytes32 account,address token0,address token1,uint256 amount0,uint256 amount1,uint8 feeSide,uint256 relayerFee,address relayer,uint256 nonce,uint256 deadline)',
+);
+const ADD_LIQUIDITY_TYPEHASH = typehash(
+  'AddLiquidity(uint256 chainId,address vault,bytes32 account,address token0,address token1,uint256 amount0Max,uint256 amount1Max,uint256 minShares,uint8 feeSide,uint256 relayerFee,address relayer,uint256 nonce,uint256 deadline)',
+);
+const REMOVE_LIQUIDITY_TYPEHASH = typehash(
+  'RemoveLiquidity(uint256 chainId,address vault,bytes32 account,address token0,address token1,uint256 shares,uint256 min0,uint256 min1,uint8 feeSide,uint256 relayerFee,address relayer,uint256 nonce,uint256 deadline)',
+);
+const POOL_SWAP_TYPEHASH = typehash(
+  'PoolSwap(uint256 chainId,address vault,bytes32 account,address tokenIn,address tokenOut,uint256 amountIn,uint256 minOut,uint256 relayerFee,address relayer,uint256 nonce,uint256 deadline)',
+);
+const CLAIM_FEES_TYPEHASH = typehash(
+  'ClaimFees(uint256 chainId,address vault,bytes32 account,address token0,address token1,uint8 feeSide,uint256 relayerFee,address relayer,uint256 nonce,uint256 deadline)',
+);
+
+/** Fields every pool order ends with. */
+interface Tail { relayerFee: bigint; relayer: Address; nonce: bigint; deadline: bigint }
+
+/** Token0 must sort below token1 (native = zero address sorts first); the vault reverts otherwise. */
+export interface CreateMarketOrder extends Tail {
+  account: Hex; token0: Address; token1: Address; amount0: bigint; amount1: bigint; feeSide: number;
+}
+export interface AddLiquidityOrder extends Tail {
+  account: Hex; token0: Address; token1: Address; amount0Max: bigint; amount1Max: bigint; minShares: bigint; feeSide: number;
+}
+export interface RemoveLiquidityOrder extends Tail {
+  account: Hex; token0: Address; token1: Address; shares: bigint; min0: bigint; min1: bigint; feeSide: number;
+}
+export interface PoolSwapOrder extends Tail {
+  account: Hex; tokenIn: Address; tokenOut: Address; amountIn: bigint; minOut: bigint;
+}
+export interface ClaimFeesOrder extends Tail {
+  account: Hex; token0: Address; token1: Address; feeSide: number;
+}
+
+export function createMarketDigest(chainId: bigint, vault: Address, o: CreateMarketOrder): Hex {
+  return keccak256(encodeAbiParameters(
+    parseAbiParameters('bytes32, uint256, address, bytes32, address, address, uint256, uint256, uint8, uint256, address, uint256, uint256'),
+    [CREATE_MARKET_TYPEHASH, chainId, vault, o.account, o.token0, o.token1, o.amount0, o.amount1, o.feeSide, o.relayerFee, o.relayer, o.nonce, o.deadline],
+  ));
+}
+
+export function addLiquidityDigest(chainId: bigint, vault: Address, o: AddLiquidityOrder): Hex {
+  return keccak256(encodeAbiParameters(
+    parseAbiParameters('bytes32, uint256, address, bytes32, address, address, uint256, uint256, uint256, uint8, uint256, address, uint256, uint256'),
+    [ADD_LIQUIDITY_TYPEHASH, chainId, vault, o.account, o.token0, o.token1, o.amount0Max, o.amount1Max, o.minShares, o.feeSide, o.relayerFee, o.relayer, o.nonce, o.deadline],
+  ));
+}
+
+export function removeLiquidityDigest(chainId: bigint, vault: Address, o: RemoveLiquidityOrder): Hex {
+  return keccak256(encodeAbiParameters(
+    parseAbiParameters('bytes32, uint256, address, bytes32, address, address, uint256, uint256, uint256, uint8, uint256, address, uint256, uint256'),
+    [REMOVE_LIQUIDITY_TYPEHASH, chainId, vault, o.account, o.token0, o.token1, o.shares, o.min0, o.min1, o.feeSide, o.relayerFee, o.relayer, o.nonce, o.deadline],
+  ));
+}
+
+export function poolSwapDigest(chainId: bigint, vault: Address, o: PoolSwapOrder): Hex {
+  return keccak256(encodeAbiParameters(
+    parseAbiParameters('bytes32, uint256, address, bytes32, address, address, uint256, uint256, uint256, address, uint256, uint256'),
+    [POOL_SWAP_TYPEHASH, chainId, vault, o.account, o.tokenIn, o.tokenOut, o.amountIn, o.minOut, o.relayerFee, o.relayer, o.nonce, o.deadline],
+  ));
+}
+
+export function claimFeesDigest(chainId: bigint, vault: Address, o: ClaimFeesOrder): Hex {
+  return keccak256(encodeAbiParameters(
+    parseAbiParameters('bytes32, uint256, address, bytes32, address, address, uint8, uint256, address, uint256, uint256'),
+    [CLAIM_FEES_TYPEHASH, chainId, vault, o.account, o.token0, o.token1, o.feeSide, o.relayerFee, o.relayer, o.nonce, o.deadline],
+  ));
+}
+
+/** poolId = keccak256(abi.encode(token0, token1)), token0 < token1. Same as the vault's `poolId`. */
+export function poolIdFor(a: Address, b: Address): Hex {
+  const [t0, t1] = a.toLowerCase() < b.toLowerCase() ? [a, b] : [b, a];
+  return keccak256(encodeAbiParameters(parseAbiParameters('address, address'), [t0, t1]));
+}
+
 export interface ShadowAccount {
   /** keccak256 of the prepared key blob; the account id used in the vault on every chain. */
   accountId: Hex;

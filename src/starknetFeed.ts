@@ -2,7 +2,9 @@
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import { hexToBytes, type Address, type Hex } from "viem";
 import { EVENT_SELECTORS, parseOrderCancelled, parseOrderSubmitted, type LedgerCancel, type LedgerOrder, type RawEvent } from "./ledgerCodec";
-import { cancelDigest, swapDigest, withdrawDigest } from "./orders";
+import {
+  addLiquidityDigest, cancelDigest, claimFeesDigest, createMarketDigest, poolSwapDigest, removeLiquidityDigest, swapDigest, withdrawDigest,
+} from "./orders";
 import { accountIdFor, looksDegenerate } from "./prepareKey";
 import type { FeedOrder } from "./relayer";
 
@@ -35,17 +37,36 @@ export function verifyLedgerOrder(o: LedgerOrder): boolean {
     const chainId = BigInt(o.chainId);
     const x = o.order;
     const b = (k: string) => BigInt(x[k]!);
-    const digest =
-      o.kind === "withdraw"
-        ? withdrawDigest(chainId, o.vault, {
-            account: o.account, token: x.token as Address, amount: b("amount"), to: x.to as Address,
-            relayerFee: b("relayerFee"), relayer: x.relayer as Address, nonce: b("nonce"), deadline: b("deadline"),
-          })
-        : swapDigest(chainId, o.vault, {
-            account: o.account, tokenIn: x.tokenIn as Address, tokenOut: x.tokenOut as Address, amountIn: b("amountIn"),
-            minOut: b("minOut"), routeHash: x.routeHash as Hex, relayerFee: b("relayerFee"), relayer: x.relayer as Address,
-            nonce: b("nonce"), deadline: b("deadline"),
-          });
+    const tail = { relayerFee: b("relayerFee"), relayer: x.relayer as Address, nonce: b("nonce"), deadline: b("deadline") };
+    const side = x.feeSide === undefined ? 0 : Number(b("feeSide"));
+    const pair = { token0: x.token0 as Address, token1: x.token1 as Address };
+    let digest: Hex;
+    switch (o.kind) {
+      case "withdraw":
+        digest = withdrawDigest(chainId, o.vault, { account: o.account, token: x.token as Address, amount: b("amount"), to: x.to as Address, ...tail });
+        break;
+      case "swap":
+        digest = swapDigest(chainId, o.vault, {
+          account: o.account, tokenIn: x.tokenIn as Address, tokenOut: x.tokenOut as Address, amountIn: b("amountIn"),
+          minOut: b("minOut"), routeHash: x.routeHash as Hex, ...tail,
+        });
+        break;
+      case "poolSwap":
+        digest = poolSwapDigest(chainId, o.vault, { account: o.account, tokenIn: x.tokenIn as Address, tokenOut: x.tokenOut as Address, amountIn: b("amountIn"), minOut: b("minOut"), ...tail });
+        break;
+      case "createMarket":
+        digest = createMarketDigest(chainId, o.vault, { account: o.account, ...pair, amount0: b("amount0"), amount1: b("amount1"), feeSide: side, ...tail });
+        break;
+      case "addLiquidity":
+        digest = addLiquidityDigest(chainId, o.vault, { account: o.account, ...pair, amount0Max: b("amount0Max"), amount1Max: b("amount1Max"), minShares: b("minShares"), feeSide: side, ...tail });
+        break;
+      case "removeLiquidity":
+        digest = removeLiquidityDigest(chainId, o.vault, { account: o.account, ...pair, shares: b("shares"), min0: b("min0"), min1: b("min1"), feeSide: side, ...tail });
+        break;
+      case "claimFees":
+        digest = claimFeesDigest(chainId, o.vault, { account: o.account, ...pair, feeSide: side, ...tail });
+        break;
+    }
     return ml_dsa44.verify(hexToBytes(o.signature), hexToBytes(digest), pk);
   } catch {
     return false;

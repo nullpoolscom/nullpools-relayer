@@ -1,4 +1,5 @@
 import { bytesToHex, hexToBytes, type Account, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
+import type { OrderKind } from "./ledgerCodec";
 import { prepareKeyBlob } from "./prepareKey";
 import { vaultAbi } from "./vaultAbi";
 
@@ -8,7 +9,7 @@ const EMPTY: Hex = "0x";
 /** An order as served by GET /orders. All numbers are decimal strings. */
 export interface FeedOrder {
   id: Hex;
-  kind: "withdraw" | "swap";
+  kind: OrderKind;
   chainId: number;
   vault: Address;
   account: Hex;
@@ -45,7 +46,21 @@ export type Outcome =
   | { id: Hex; status: "sent"; txHash: Hex }
   | { id: Hex; status: "skipped"; reason: string };
 
-const feeToken = (o: FeedOrder): Address => (o.kind === "withdraw" ? (o.order.token as Address) : (o.order.tokenIn as Address));
+/** Token the relayer fee is paid in. Pool orders name the side with `feeSide`. */
+const feeToken = (o: FeedOrder): Address => {
+  switch (o.kind) {
+    case "withdraw": return o.order.token as Address;
+    case "swap":
+    case "poolSwap": return o.order.tokenIn as Address;
+    default: return (Number(o.order.feeSide) === 0 ? o.order.token0 : o.order.token1) as Address;
+  }
+};
+
+/** Vault function for each order kind. Swap carries a route; the rest take (order, keyBlob, signature). */
+const FUNCTION_OF: Record<Exclude<OrderKind, "swap">, string> = {
+  withdraw: "withdraw", poolSwap: "swapPool", createMarket: "createMarket", addLiquidity: "addLiquidity",
+  removeLiquidity: "removeLiquidity", claimFees: "claimFees",
+};
 
 const skip = (id: Hex, reason: string): Outcome => ({ id, status: "skipped", reason });
 
@@ -73,9 +88,9 @@ export async function relayOne(d: Deps, o: FeedOrder): Promise<Outcome> {
   );
 
   const request: Record<string, unknown> =
-    o.kind === "withdraw"
-      ? ({ ...base, functionName: "withdraw", args: [order, keyBlob, o.signature] })
-      : ({ ...base, functionName: "swap", args: [order, o.route!.target, o.route!.data, keyBlob, o.signature] });
+    o.kind === "swap"
+      ? ({ ...base, functionName: "swap", args: [order, o.route!.target, o.route!.data, keyBlob, o.signature] })
+      : ({ ...base, functionName: FUNCTION_OF[o.kind], args: [order, keyBlob, o.signature] });
 
   let gas: bigint;
   try {

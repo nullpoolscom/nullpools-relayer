@@ -188,50 +188,11 @@ export async function collectOrders(d: Deps, fetchFn: typeof fetch, apiUrl: stri
   return [...byKey.values()];
 }
 
-/** Fallback mode: leave an order alone for a while when another relayer is online, so the default relayer only works when needed. */
-export interface Fallback {
-  /** Seconds to wait on an order while another relayer is ready on this chain. 0 turns the mode off. */
-  waitSeconds: number;
-  /** When this relayer first saw each order (ms). Owned by the caller, pruned by runOnce. */
-  firstSeen: Map<string, number>;
-}
-
-/** True when the order should still wait. othersReady is null when the ready list could not be read; then we wait to be safe. */
-export function shouldWait(f: Fallback, othersReady: number | null, firstSeenMs: number, nowMs: number): boolean {
-  if (f.waitSeconds <= 0) return false;
-  if (othersReady === 0) return false;
-  return nowMs - firstSeenMs < f.waitSeconds * 1000;
-}
-
-/** How many relayers other than `self` are ready on this chain, or null when the API cannot be read. */
-export async function otherReadyRelayers(fetchFn: typeof fetch, apiUrl: string, chainId: number, self: Address): Promise<number | null> {
-  try {
-    const res = await fetchFn(`${apiUrl.replace(/\/$/, "")}/relayers?chainId=${chainId}`);
-    if (!res.ok) return null;
-    const body = (await res.json()) as { relayers?: Array<{ address: string }> };
-    return (body.relayers ?? []).filter((r) => r.address.toLowerCase() !== self.toLowerCase()).length;
-  } catch {
-    return null;
-  }
-}
-
-export async function runOnce(d: Deps, fetchFn: typeof fetch, apiUrl: string, ledger?: OrderSource, fallback?: Fallback): Promise<Outcome[]> {
+export async function runOnce(d: Deps, fetchFn: typeof fetch, apiUrl: string, ledger?: OrderSource): Promise<Outcome[]> {
   const orders = await collectOrders(d, fetchFn, apiUrl, ledger);
   const out: Outcome[] = [];
-  let others: number | null = 0;
-  if (fallback && fallback.waitSeconds > 0) {
-    const nowMs = d.now();
-    const live = new Set<string>(orders.map((o) => o.id));
-    for (const id of fallback.firstSeen.keys()) if (!live.has(id)) fallback.firstSeen.delete(id);
-    for (const o of orders) if (!fallback.firstSeen.has(o.id)) fallback.firstSeen.set(o.id, nowMs);
-    if (orders.length) others = await otherReadyRelayers(fetchFn, apiUrl, d.chainId, d.account.address);
-  }
   for (const o of orders) {
     try {
-      if (fallback && shouldWait(fallback, others, fallback.firstSeen.get(o.id) ?? d.now(), d.now())) {
-        out.push(skip(o.id, "waiting for another relayer"));
-        continue;
-      }
       const r = await relayOne(d, o);
       // Only the HTTP feed knows this id; ledger-only orders answer 404, which is fine.
       if (r.status === "sent") await reportTx(fetchFn, apiUrl, o.id, r.txHash).catch(() => undefined);

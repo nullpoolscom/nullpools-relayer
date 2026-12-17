@@ -8,7 +8,6 @@
 //   [LEDGER_ADDRESS=0x…]     Starknet ledger to read orders from (read only, no wallet needed)
 //   [STARKNET_RPC_URL=…]    public Starknet RPC (default https://starknet-rpc.publicnode.com)
 //   [RPC_URL_<chainId>=…]  [TOKEN_MIN_FEE='{"0xtoken":"50000"}']  [POLL_SECONDS=5]
-//   [FALLBACK_WAIT_SECONDS=45]  default-relayer mode: while another relayer is ready on a chain, leave each order alone this long first
 //   [HEARTBEAT=0]  do not tell the API this relayer is online (it is on by default)
 //   [ACCEPT_UNPRICED_TOKENS=1]  also take orders paid in a token with no market price (you carry the gas risk)
 //
@@ -18,7 +17,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { resolveChains, type RelayerChain } from "./chains";
 import { priceBook } from "./prices";
 import { buildHeartbeat, sendHeartbeat } from "./heartbeat";
-import { defaultPolicy, runOnce, type Fallback } from "./relayer";
+import { defaultPolicy, runOnce } from "./relayer";
 import { LedgerReader } from "./starknetFeed";
 
 const env = (k: string): string => {
@@ -48,8 +47,6 @@ const tokenMinFee = Object.fromEntries(
 );
 const acceptUnpricedTokens = process.env.ACCEPT_UNPRICED_TOKENS === "1";
 const account = privateKeyToAccount(key as `0x${string}`);
-const fallbackWait = Math.max(0, Number(process.env.FALLBACK_WAIT_SECONDS ?? 0));
-if (!Number.isFinite(fallbackWait)) throw new Error("FALLBACK_WAIT_SECONDS must be a number");
 const heartbeatOn = process.env.HEARTBEAT !== "0";
 /** Chain ids this process is serving right now (RPC answers and the vault exists there). */
 const serving = new Set<number>();
@@ -71,7 +68,6 @@ async function serve(chain: RelayerChain): Promise<void> {
     }
     await new Promise((r) => setTimeout(r, 60_000));
   }
-  const fallback: Fallback = { waitSeconds: fallbackWait, firstSeen: new Map() };
   serving.add(chain.chainId);
   const deps = {
     pub, wallet, account, vault: vault as Address, chainId: chain.chainId,
@@ -80,8 +76,8 @@ async function serve(chain: RelayerChain): Promise<void> {
   try {
     for (;;) {
       try {
-        for (const r of await runOnce(deps, fetch, apiUrl, ledger, fallback)) {
-          if (r.status === "skipped" && !/other chain|other vault|waiting for another relayer/.test(r.reason)) log(chain.name, `skip ${r.id}: ${r.reason}`);
+        for (const r of await runOnce(deps, fetch, apiUrl, ledger)) {
+          if (r.status === "skipped" && !/other chain|other vault/.test(r.reason)) log(chain.name, `skip ${r.id}: ${r.reason}`);
         }
       } catch (e) {
         log(chain.name, `poll failed: ${(e as Error).message.split("\n")[0]}`);
@@ -102,7 +98,6 @@ async function heartbeatLoop(): Promise<never> {
 }
 
 console.log(`relayer ${account.address} serving ${chains.map((c) => c.name).join(", ")}; vault ${vault}; orders from ${ledger ? "the Starknet ledger and " : ""}the HTTP feed`);
-if (fallbackWait > 0) console.log(`fallback mode: waits ${fallbackWait}s on an order while another relayer is ready on that chain`);
 if (heartbeatOn) void heartbeatLoop();
 // One independent loop per chain: a stalled RPC on one chain never blocks the others.
 await Promise.all(

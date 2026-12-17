@@ -8,11 +8,13 @@
 //   [LEDGER_ADDRESS=0x…]     Starknet ledger to read orders from (read only, no wallet needed)
 //   [STARKNET_RPC_URL=…]    public Starknet RPC (default https://starknet-rpc.publicnode.com)
 //   [RPC_URL_<chainId>=…]  [TOKEN_MIN_FEE='{"0xtoken":"50000"}']  [POLL_SECONDS=5]
+//   [ACCEPT_UNPRICED_TOKENS=1]  also take orders paid in a token with no market price (you carry the gas risk)
 //
 // Public RPC endpoints are used for every EVM chain. The key is read from the environment only.
 import { createPublicClient, createWalletClient, formatEther, http, isAddress, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { resolveChains, type RelayerChain } from "./chains";
+import { priceBook } from "./prices";
 import { defaultPolicy, runOnce } from "./relayer";
 import { LedgerReader } from "./starknetFeed";
 
@@ -41,6 +43,7 @@ const chains = resolveChains(env("CHAINS"), process.env);
 const tokenMinFee = Object.fromEntries(
   Object.entries(JSON.parse(process.env.TOKEN_MIN_FEE ?? "{}") as Record<string, string>).map(([t, v]) => [t.toLowerCase(), BigInt(v)]),
 );
+const acceptUnpricedTokens = process.env.ACCEPT_UNPRICED_TOKENS === "1";
 const account = privateKeyToAccount(key as `0x${string}`);
 const log = (chain: string, m: string) => console.log(new Date().toISOString(), `[${chain}]`, m);
 
@@ -53,7 +56,7 @@ async function serve(chain: RelayerChain): Promise<void> {
   log(chain.name, `serving, gas balance ${formatEther(balance)}`);
   const deps = {
     pub, wallet, account, vault: vault as Address, chainId: chain.chainId,
-    policy: { ...defaultPolicy, tokenMinFee }, now: Date.now, log: (m: string) => log(chain.name, m),
+    policy: { ...defaultPolicy, tokenMinFee, acceptUnpricedTokens }, prices: priceBook({ fetchFn: fetch, pub, chainKey: chain.id, chainId: chain.chainId }), now: Date.now, log: (m: string) => log(chain.name, m),
   };
   for (;;) {
     try {

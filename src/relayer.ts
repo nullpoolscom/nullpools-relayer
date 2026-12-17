@@ -1,6 +1,7 @@
 import { bytesToHex, hexToBytes, type Account, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
 import type { OrderKind } from "./ledgerCodec";
 import { prepareKeyBlob } from "./prepareKey";
+import type { PriceSource } from "./prices";
 import { vaultAbi } from "./vaultAbi";
 
 const NATIVE: Address = "0x0000000000000000000000000000000000000000";
@@ -21,15 +22,17 @@ export interface FeedOrder {
 }
 
 export interface RelayerPolicy {
-  /** Fee must cover estimated gas cost times this factor (basis points, 11000 = 110%). */
+  /** Fee must cover the gas cost (estimate plus a 20% margin) times this factor in basis points (10000 = 100%). The app's fee already adds its own 20%. */
   nativeFeeCoverBps: bigint;
-  /** Minimum fee (raw units) per ERC-20. Tokens not listed are skipped: the relayer cannot price them. */
+  /** Fixed minimum fee (raw units) per ERC-20. Overrides market pricing for that token. */
   tokenMinFee: Record<string, bigint>;
+  /** Take an order whose fee token has no market price. The relayer cannot check that the fee covers gas, so the operator carries that risk. */
+  acceptUnpricedTokens: boolean;
   /** Do not submit when the spare deadline is shorter than this many seconds. */
   minSecondsLeft: number;
 }
 
-export const defaultPolicy: RelayerPolicy = { nativeFeeCoverBps: 11_000n, tokenMinFee: {}, minSecondsLeft: 20 };
+export const defaultPolicy: RelayerPolicy = { nativeFeeCoverBps: 10_000n, tokenMinFee: {}, acceptUnpricedTokens: false, minSecondsLeft: 20 };
 
 export interface Deps {
   pub: PublicClient;
@@ -38,6 +41,8 @@ export interface Deps {
   vault: Address;
   chainId: number;
   policy: RelayerPolicy;
+  /** Market prices for ERC-20 fee tokens. Without it only tokens listed in tokenMinFee are taken. */
+  prices?: PriceSource;
   now: () => number;
   log: (msg: string) => void;
 }
@@ -61,6 +66,14 @@ const FUNCTION_OF: Record<Exclude<OrderKind, "swap">, string> = {
   withdraw: "withdraw", poolSwap: "swapPool", createMarket: "createMarket", addLiquidity: "addLiquidity",
   removeLiquidity: "removeLiquidity", claimFees: "claimFees",
 };
+
+/** The fee, in raw units of a token, that covers `costWei` of gas at the given USD prices, times cover/10000. Rounded up. */
+export function requiredTokenFee(costWei: bigint, nativeUsd: number, tokenUsd: number, tokenDecimals: number, coverBps: bigint): bigint {
+  const ratio = BigInt(Math.round((nativeUsd / tokenUsd) * 1e9)); // native coins per token coin, scaled 1e9
+  const num = costWei * ratio * 10n ** BigInt(tokenDecimals) * coverBps;
+  const den = 10n ** 18n * 10n ** 9n * 10_000n;
+  return (num + den - 1n) / den;
+}
 
 const skip = (id: Hex, reason: string): Outcome => ({ id, status: "skipped", reason });
 
@@ -107,8 +120,21 @@ export async function relayOne(d: Deps, o: FeedOrder): Promise<Outcome> {
     if (fee * 10_000n < cost * d.policy.nativeFeeCoverBps) return skip(o.id, "fee does not cover gas");
   } else {
     const min = d.policy.tokenMinFee[token.toLowerCase()];
-    if (min === undefined) return skip(o.id, "fee token not priced by this relayer");
-    if (fee < min) return skip(o.id, "fee below this relayer's minimum for the token");
+    if (min !== undefined) {
+      if (fee < min) return skip(o.id, "fee below this relayer's minimum for the token");
+    } else {
+      if (!d.prices) return skip(o.id, "fee token not priced by this relayer");
+      const [p, n] = await Promise.all([d.prices.usd(token), d.prices.nativeUsd()]);
+      // A failed price call says nothing about the token: skip this round and the order is looked at again on the next poll.
+      if (p.status === "error" || n.status === "error") return skip(o.id, "price service not answering, will retry");
+      if (p.status === "notfound") {
+        if (!d.policy.acceptUnpricedTokens) return skip(o.id, "fee token has no market price");
+      } else {
+        if (n.status !== "ok") return skip(o.id, "native coin has no market price on this chain");
+        const need = requiredTokenFee(cost, n.usd, p.usd, await d.prices.decimals(token), d.policy.nativeFeeCoverBps);
+        if (fee < need) return skip(o.id, "fee does not cover gas");
+      }
+    }
   }
 
   const txHash = await d.wallet.writeContract({ ...request, gas: gasLimit, chain: null } as never);

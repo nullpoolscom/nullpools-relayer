@@ -15,5 +15,5 @@ Or with Docker: `docker build -t nullpools-relayer . && docker run -d --restart 
 
 - Fund the wallet with native gas on every chain in `CHAINS`; fees arrive in the same transactions.
 - Use a fresh wallet that holds only gas money. The key stays on your server.
-- Native-token fees are accepted when they cover gas (110%). ERC-20 fees are accepted only for tokens listed in `TOKEN_MIN_FEE`.
+- A fee is accepted when it covers the gas cost (the estimate plus a 20% margin). ERC-20 fees are priced from DexScreener and GeckoTerminal, using pairs with at least $5,000 liquidity. If a price service does not answer, the order is looked at again on the next poll. A token with no market price is skipped unless `ACCEPT_UNPRICED_TOKENS=1`; `TOKEN_MIN_FEE` sets a fixed minimum for a token instead.
 - Orders reserved for another relayer, expired, already executed, or failing simulation are skipped without sending a transaction.

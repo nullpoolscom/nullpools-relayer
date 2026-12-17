@@ -45,6 +45,7 @@ export const WRAPPED_NATIVE: Record<number, string> = {
   25: "0x5C7F8A570d578ED84E63fdFA7b1eE72dEae1AE23",
   1313161554: "0xC9BdeEd33CD01541e1eeD10f90519d2C06Fe3feB",
   14: "0x1D80c49BbBCd1C0911346656B529DF9E5c2F783d",
+  33139: "0x48b62137EdfA95a428D35C09E44256a739F6B557", // WAPE
   42220: "0x471EcE3750Da237f93B8E339c536989b8978a438",
 };
 
@@ -54,7 +55,7 @@ const GECKO: Record<string, string> = {
   arbitrum: "arbitrum", celo: "celo", gnosis: "xdai", moonbeam: "glmr", optimism: "optimism", flare: "flare", core: "core",
   mantle: "mantle", linea: "linea", base: "base", opbnb: "opbnb", sei: "sei-network", manta: "manta-pacific", scroll: "scroll",
   mode: "mode", fraxtal: "fraxtal", zora: "zora-network", taiko: "taiko", robinhood: "robinhood", sonic: "sonic",
-  elysium: "elysium", hyperevm: "hyperevm", ink: "ink", soneium: "soneium", lisk: "lisk", berachain: "berachain", unichain: "unichain", katana: "katana", plasma: "plasma", monad: "monad", megaeth: "megaeth", worldchain: "world-chain",
+  apechain: "apechain", elysium: "elysium", hyperevm: "hyperevm", ink: "ink", soneium: "soneium", lisk: "lisk", berachain: "berachain", unichain: "unichain", katana: "katana", plasma: "plasma", monad: "monad", megaeth: "megaeth", worldchain: "world-chain",
 };
 
 const num = (v: unknown): number => { const n = typeof v === "string" || typeof v === "number" ? Number(v) : NaN; return Number.isFinite(n) ? n : NaN; };

@@ -37,6 +37,14 @@ export const WRAPPED_NATIVE: Record<number, string> = {
   100: "0xe91D153E0b41518A2Ce8Dd3D7944Fa863463a97d",
   1284: "0xAcc15dC74880C9944775448304B263D191c6077F",
   1285: "0x98878B06940aE243284CA214f92Bb71a2b032B8A",
+  169: "0x0Dc808adcE2099A9F62AA87D9670745AbA741746",
+  252: "0xFC00000000000000000000000000000000000006",
+  204: OP_WETH,
+  747474: "0xEE7D8BCFb72bC1880D0Cf19822eB0A2e6577aB62",
+  25: "0x5C7F8A570d578ED84E63fdFA7b1eE72dEae1AE23",
+  1313161554: "0xC9BdeEd33CD01541e1eeD10f90519d2C06Fe3feB",
+  14: "0x1D80c49BbBCd1C0911346656B529DF9E5c2F783d",
+  42220: "0x471EcE3750Da237f93B8E339c536989b8978a438",
 };
 
 /** GeckoTerminal network ids (from its own /networks list). Chains missing here have no second source. */
@@ -44,7 +52,7 @@ const GECKO: Record<string, string> = {
   ethereum: "eth", bnb: "bsc", polygon: "polygon_pos", avalanche: "avax", moonriver: "movr", cronos: "cro", aurora: "aurora",
   arbitrum: "arbitrum", celo: "celo", gnosis: "xdai", moonbeam: "glmr", optimism: "optimism", flare: "flare", core: "core",
   mantle: "mantle", linea: "linea", base: "base", opbnb: "opbnb", sei: "sei-network", manta: "manta-pacific", scroll: "scroll",
-  mode: "mode", fraxtal: "fraxtal", zora: "zora-network", taiko: "taiko", robinhood: "robinhood",
+  mode: "mode", fraxtal: "fraxtal", zora: "zora-network", taiko: "taiko", robinhood: "robinhood", sonic: "sonic",
 };
 
 const num = (v: unknown): number => { const n = typeof v === "string" || typeof v === "number" ? Number(v) : NaN; return Number.isFinite(n) ? n : NaN; };

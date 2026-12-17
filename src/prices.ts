@@ -37,6 +37,7 @@ export const WRAPPED_NATIVE: Record<number, string> = {
   100: "0xe91D153E0b41518A2Ce8Dd3D7944Fa863463a97d",
   1284: "0xAcc15dC74880C9944775448304B263D191c6077F",
   1285: "0x98878B06940aE243284CA214f92Bb71a2b032B8A",
+  99901: "0x5555555555555555555555555555555555555555", // Elysium: HYPE is bridged 1:1 from HyperEVM and priced there as WHYPE
   169: "0x0Dc808adcE2099A9F62AA87D9670745AbA741746",
   252: "0xFC00000000000000000000000000000000000006",
   204: OP_WETH,
@@ -53,6 +54,7 @@ const GECKO: Record<string, string> = {
   arbitrum: "arbitrum", celo: "celo", gnosis: "xdai", moonbeam: "glmr", optimism: "optimism", flare: "flare", core: "core",
   mantle: "mantle", linea: "linea", base: "base", opbnb: "opbnb", sei: "sei-network", manta: "manta-pacific", scroll: "scroll",
   mode: "mode", fraxtal: "fraxtal", zora: "zora-network", taiko: "taiko", robinhood: "robinhood", sonic: "sonic",
+  hyperevm: "hyperevm", ink: "ink", soneium: "soneium", lisk: "lisk", berachain: "berachain", unichain: "unichain", katana: "katana", plasma: "plasma", monad: "monad", megaeth: "megaeth", worldchain: "world-chain",
 };
 
 const num = (v: unknown): number => { const n = typeof v === "string" || typeof v === "number" ? Number(v) : NaN; return Number.isFinite(n) ? n : NaN; };
@@ -116,6 +118,7 @@ export function priceBook(o: PriceBookOptions): PriceSource {
   return {
     usd: (token) => lookup(token),
     nativeUsd: async () => {
+      if (o.chainId === 99901) return priceBook({ ...o, chainKey: "hyperevm", chainId: 999 }).nativeUsd();
       const w = WRAPPED_NATIVE[o.chainId];
       return w ? lookup(w) : { status: "notfound" };
     },

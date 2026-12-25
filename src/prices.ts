@@ -16,7 +16,7 @@ const OP_WETH = "0x4200000000000000000000000000000000000006";
 /** Wrapped native token per chain id, used to price the native coin. Same list as the web app. */
 export const WRAPPED_NATIVE: Record<number, string> = {
   1: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
-  10: OP_WETH, 8453: OP_WETH, 34443: OP_WETH, 7777777: OP_WETH, 57073: OP_WETH, 130: OP_WETH, 480: OP_WETH, 1868: OP_WETH, 1135: OP_WETH, 4326: OP_WETH,
+  10: OP_WETH, 8453: OP_WETH, 34443: OP_WETH, 7777777: OP_WETH, 57073: OP_WETH, 130: OP_WETH, 480: OP_WETH, 1868: OP_WETH, 1135: OP_WETH,
   42161: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1",
   56: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
   137: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",
@@ -55,7 +55,7 @@ const GECKO: Record<string, string> = {
   arbitrum: "arbitrum", celo: "celo", gnosis: "xdai", moonbeam: "glmr", optimism: "optimism", flare: "flare", core: "core",
   mantle: "mantle", linea: "linea", base: "base", opbnb: "opbnb", sei: "sei-network", manta: "manta-pacific", scroll: "scroll",
   mode: "mode", fraxtal: "fraxtal", zora: "zora-network", taiko: "taiko", robinhood: "robinhood", sonic: "sonic",
-  apechain: "apechain", elysium: "elysium", hyperevm: "hyperevm", ink: "ink", soneium: "soneium", berachain: "berachain", unichain: "unichain", katana: "katana", plasma: "plasma", monad: "monad", megaeth: "megaeth", worldchain: "world-chain",
+  apechain: "apechain", elysium: "elysium", hyperevm: "hyperevm", ink: "ink", soneium: "soneium", berachain: "berachain", unichain: "unichain", katana: "katana", plasma: "plasma", monad: "monad", worldchain: "world-chain",
 };
 
 const num = (v: unknown): number => { const n = typeof v === "string" || typeof v === "number" ? Number(v) : NaN; return Number.isFinite(n) ? n : NaN; };
